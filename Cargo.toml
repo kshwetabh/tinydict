@@ -1,0 +1,21 @@
+[package]
+name = "tinydict"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Ctrl+Space voice dictation for X11 (XFCE / Debian 13), powered by TinyASR"
+publish = false
+
+[[bin]]
+name = "tinydict"
+path = "src/main.rs"
+
+[dependencies]
+tinyasr = { path = "third_party/tinyasr" }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
