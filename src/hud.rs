@@ -18,11 +18,11 @@ use x11rb::protocol::xproto::*;
 use x11rb::wrapper::ConnectionExt as WrapperExt;
 use x11rb::rust_connection::RustConnection;
 
-const PILL_W: usize = 232;
-const PILL_H: usize = 52;
+const PILL_W: usize = 140;
+const PILL_H: usize = 34;
 const WIN_W: usize = PILL_W;
 const WIN_H: usize = PILL_H;
-const BOTTOM_GAP: i16 = 52;
+const BOTTOM_GAP: i16 = 44;
 
 const STATE_HIDDEN: u8 = 0;
 const STATE_RECORDING: u8 = 1;
@@ -213,16 +213,10 @@ fn mix(a: (f32, f32, f32), b: (f32, f32, f32), t: f32) -> (f32, f32, f32) {
     (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
 }
 
-/// Teal -> sky -> violet gradient used by the waveform and dots.
+/// Neutral light ink used by the waveform and dots.
 fn accent(f: f32) -> (f32, f32, f32) {
-    let teal = (94.0, 234.0, 212.0);
-    let sky = (96.0, 165.0, 250.0);
-    let violet = (192.0, 132.0, 252.0);
-    if f < 0.5 {
-        mix(teal, sky, f * 2.0)
-    } else {
-        mix(sky, violet, (f - 0.5) * 2.0)
-    }
+    let _ = f;
+    (232.0, 235.0, 242.0)
 }
 
 /// Signed distance to a rounded box centred at (cx, cy); negative inside.
@@ -292,11 +286,11 @@ fn render_frame(buf: &mut [f32], state: u8, t: f32, level: f32) {
     let hh = WIN_H as f32 / 2.0;
     let radius = hh;
 
-    // --- pill body and inner border ----------------------------------------
+    // --- pill body and hairline border -------------------------------------
     let (border_col, border_alpha) = if state == STATE_TRANSCRIBING {
-        ((192.0, 132.0, 252.0), 0.60)
+        ((255.0, 255.0, 255.0), 0.16)
     } else {
-        ((255.0, 255.0, 255.0), 0.20)
+        ((255.0, 255.0, 255.0), 0.10)
     };
     for y in 0..WIN_H {
         for x in 0..WIN_W {
@@ -306,10 +300,10 @@ fn render_frame(buf: &mut [f32], state: u8, t: f32, level: f32) {
             if d < 0.75 {
                 let cov = (0.5 - d).clamp(0.0, 1.0);
                 let g = (py / WIN_H as f32).clamp(0.0, 1.0);
-                let col = mix((40.0, 44.0, 62.0), (18.0, 20.0, 30.0), g);
+                let col = mix((34.0, 36.0, 42.0), (21.0, 23.0, 28.0), g);
                 blend_px(buf, x, y, col, cov);
-                // inner 1.5px border, inset a little from the shaped window edge
-                let inner_cov = (0.5 - (d + 1.8)).clamp(0.0, 1.0);
+                // thin 1px hairline inset from the shaped window edge
+                let inner_cov = (0.5 - (d + 1.1)).clamp(0.0, 1.0);
                 let ring = (cov - inner_cov).max(0.0);
                 if ring > 0.0 {
                     blend_px(buf, x, y, border_col, ring * border_alpha);
@@ -320,42 +314,43 @@ fn render_frame(buf: &mut [f32], state: u8, t: f32, level: f32) {
 
     // --- contents ----------------------------------------------------------
     if state == STATE_TRANSCRIBING {
-        let n = 5;
-        let spacing = 17.0;
+        let n = 3;
+        let spacing = 11.0;
         for i in 0..n {
             let xi = i as f32 - (n as f32 - 1.0) / 2.0;
             let x = cx + xi * spacing;
-            let ph = t * 5.5 - i as f32 * 0.85;
-            let p = (0.5 + 0.5 * ph.sin()).powf(2.2);
-            let r = 2.6 + 1.7 * p;
-            let col = accent(i as f32 / (n as f32 - 1.0));
-            draw_glow(buf, x, cy, r, r, r, col, 0.30, 4.5);
-            draw_round_rect(buf, x, cy, r, r, r, col, 0.35 + 0.65 * p);
+            let ph = t * 5.0 - i as f32 * 0.9;
+            let p = (0.5 + 0.5 * ph.sin()).powf(2.4);
+            let r = 2.1 + 0.9 * p;
+            let col = accent(0.0);
+            draw_glow(buf, x, cy, r, r, r, col, 0.14, 2.6);
+            draw_round_rect(buf, x, cy, r, r, r, col, 0.35 + 0.55 * p);
         }
     } else {
-        // pulsing record dot
-        let pulse = 0.5 + 0.5 * (t * 6.0).sin();
-        let dx = 32.0;
-        let r = 3.6 + 0.6 * pulse;
-        draw_glow(buf, dx, cy, r, r, r, (255.0, 96.0, 96.0), 0.32, 5.0);
-        draw_round_rect(buf, dx, cy, r, r, r, (255.0, 107.0, 107.0), 0.65 + 0.35 * pulse);
+        // understated pulsing record dot
+        let pulse = 0.5 + 0.5 * (t * 5.6).sin();
+        let dx = 19.0;
+        let r = 2.5 + 0.35 * pulse;
+        draw_glow(buf, dx, cy, r, r, r, (255.0, 96.0, 96.0), 0.20, 3.2);
+        draw_round_rect(buf, dx, cy, r, r, r, (255.0, 104.0, 104.0), 0.72 + 0.26 * pulse);
 
-        // audio-reactive waveform
+        // minimal audio-reactive waveform
         let n = 13;
-        let spacing = 10.0;
-        let center_x = 130.0;
+        let spacing = 6.0;
+        let center_x = 82.0;
         for i in 0..n {
             let xi = i as f32 - (n as f32 - 1.0) / 2.0;
             let x = center_x + xi * spacing;
-            let taper = 1.0 - (xi / 6.0).abs().powf(1.5) * 0.55;
-            let env = (0.14 + 0.90 * level) * taper;
-            let w1 = (t * 5.2 - i as f32 * 0.55).sin() * 0.5 + 0.5;
-            let w2 = (t * 8.3 + i as f32 * 1.37).sin().abs();
-            let shape = (0.20 + 0.60 * w1 + 0.20 * w2).clamp(0.05, 1.0);
-            let half = 2.0 + 12.5 * env * shape;
+            let edge = 1.0 - (xi / 6.0).abs();
+            let taper = 0.55 + 0.45 * edge.powf(1.2);
+            let env = (0.16 + 0.84 * level) * taper;
+            let w1 = (t * 4.6 - i as f32 * 0.5).sin() * 0.5 + 0.5;
+            let w2 = (t * 7.4 + i as f32 * 1.31).sin().abs();
+            let shape = (0.22 + 0.58 * w1 + 0.20 * w2).clamp(0.08, 1.0);
+            let half = 1.5 + 8.0 * env * shape;
             let col = accent(i as f32 / (n as f32 - 1.0));
-            draw_glow(buf, x, cy, 2.0, half, 2.0, col, 0.22, 3.5);
-            draw_round_rect(buf, x, cy, 2.0, half, 2.0, col, 0.95);
+            let alpha = (0.45 + 0.45 * edge) * (0.62 + 0.38 * (half - 1.5) / 8.0).min(1.0);
+            draw_round_rect(buf, x, cy, 1.35, half, 1.35, col, alpha);
         }
     }
 }
