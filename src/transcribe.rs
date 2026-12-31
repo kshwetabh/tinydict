@@ -85,7 +85,8 @@ mod tests {
 
     #[test]
     fn joins_with_join_flags() {
-        let words = vec![w("Hello", false), w("world", false), w("\n", true), w("line", false), w("two", false)];
+        // tinypar sets join=true on the word following an inserted "\n" / "\n\n" word.
+        let words = vec![w("Hello", false), w("world", false), w("\n", true), w("line", true), w("two", false)];
         assert_eq!(join_words(&words), "Hello world\nline two");
     }
 
