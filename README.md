@@ -16,6 +16,11 @@ right at the cursor in the focused window.
 - **Tailored for this laptop**: X11 hotkey grab via `x11rb`, audio capture via
   PipeWire's `parec` (server-side resampled to 16 kHz mono), `notify-send`
   notifications, XFCE autostart.
+- **On-screen recording HUD**: a small floating pill near the bottom of the
+  screen appears while recording — pulsing red dot plus a waveform that reacts
+  to your voice — then bouncing dots while transcribing, and disappears once
+  the text is typed. Purely X11 (no GTK/Qt), click-through, and drawn with the
+  Shape extension so no compositor is required.
 
 ## Install
 
@@ -40,10 +45,11 @@ automatically. Runtime dependencies (already installed here): `parec`
 ## Use
 
 1. Click into any text field (terminal, browser, editor, chat…).
-2. Press **Ctrl+Space** → notification “🎤 Listening”.
+2. Press **Ctrl+Space** → HUD pill appears at the bottom (pulsing red dot +
+   waveform; also a notification “🎤 Listening”).
 3. Speak.
-4. Press **Ctrl+Space** again → notification “✍️ Transcribing…”, then the text
-   is typed at the cursor.
+4. Press **Ctrl+Space** again → HUD switches to bouncing dots (notification
+   “✍️ Transcribing…”), then the text is typed at the cursor and the HUD hides.
 
 With `mode = "hold"` in the config, hold **Ctrl+Space** while speaking and
 release it to transcribe (push-to-talk).
@@ -86,6 +92,7 @@ tinydict file /tmp/samples/jfk.wav
 | `mode` | `"toggle"` | `"toggle"` or `"hold"` (push-to-talk) |
 | `type_delay_ms` | `2` | Delay between synthetic keystrokes |
 | `notify` | `true` | Desktop notifications |
+| `hud` | `true` | On-screen recording pill (pulsing dot + live waveform) |
 | `source` | `""` | PipeWire/Pulse source for `parec`; `""` = default mic |
 
 After editing the config, restart the daemon:
@@ -127,7 +134,7 @@ Layout:
 
 ```
 src/                     tinydict source (config, wav, transcribe, daemon,
-                         hotkey, audio, inject, ipc, notify, log, msg)
+                         hotkey, audio, hud, inject, ipc, notify, log, msg)
 third_party/tinyasr/     vendored TinyASR crate (Apache-2.0, sparse source copy)
 scripts/get-models.sh    download + SHA-256 verify + gunzip models
 scripts/install.sh       build, install binary, autostart, config, models

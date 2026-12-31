@@ -43,6 +43,8 @@ pub struct Config {
     pub type_delay_ms: u32,
     /// Desktop notifications on listen/error.
     pub notify: bool,
+    /// On-screen floating recording indicator (pulsing dot + waveform pill).
+    pub hud: bool,
     /// PulseAudio/PipeWire source name for `parec` ("" = default source).
     pub source: String,
 }
@@ -60,6 +62,7 @@ impl Default for Config {
             mode: Mode::Toggle,
             type_delay_ms: 2,
             notify: true,
+            hud: true,
             source: String::new(),
         }
     }
@@ -112,18 +115,21 @@ impl Config {
                 "beam" => c.beam = uint("a non-negative integer")?.max(1),
                 "mode" => c.mode = Mode::parse(val).ok_or_else(|| format!("line {lineno}: mode: expected toggle or hold, got {val:?}"))?,
                 "type_delay_ms" => c.type_delay_ms = uint("a non-negative integer")? as u32,
-                "notify" => {
-                    c.notify = match val.to_ascii_lowercase().as_str() {
-                        "true" | "yes" | "1" | "on" => true,
-                        "false" | "no" | "0" | "off" => false,
-                        _ => return Err(format!("line {lineno}: notify: expected true or false, got {val:?}")),
-                    }
-                }
+                "notify" => c.notify = parse_bool(val, lineno, key)?,
+                "hud" => c.hud = parse_bool(val, lineno, key)?,
                 "source" => c.source = val.to_string(),
                 other => return Err(format!("line {lineno}: unknown key {other:?}")),
             }
         }
         Ok(c)
+    }
+}
+
+fn parse_bool(val: &str, lineno: usize, key: &str) -> Result<bool, String> {
+    match val.to_ascii_lowercase().as_str() {
+        "true" | "yes" | "1" | "on" => Ok(true),
+        "false" | "no" | "0" | "off" => Ok(false),
+        _ => Err(format!("line {lineno}: {key}: expected true or false, got {val:?}")),
     }
 }
 
@@ -154,6 +160,7 @@ mod tests {
             threads = 4
             mode = hold
             notify = false
+            hud = false
             type_delay_ms = 5
             source = "@DEFAULT_SOURCE@"
             "#,
@@ -163,6 +170,7 @@ mod tests {
         assert_eq!(c.threads, 4);
         assert_eq!(c.mode, Mode::Hold);
         assert!(!c.notify);
+        assert!(!c.hud);
         assert_eq!(c.type_delay_ms, 5);
         assert_eq!(c.source, "@DEFAULT_SOURCE@");
         assert_eq!(c.beam, 4);

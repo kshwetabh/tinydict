@@ -34,6 +34,11 @@ type_delay_ms = 2
 # Desktop notifications for listening/transcribing/errors.
 notify = true
 
+# On-screen recording indicator: a floating pill at the bottom of the screen
+# with a pulsing red dot and audio-reactive waveform while recording, then
+# bouncing dots while transcribing. Click-through and works without a compositor.
+hud = true
+
 # PulseAudio/PipeWire source name for parec. "" = system default source.
 # Examples: "alsa_input.pci-0000_00_1b.0.analog-stereo", "@DEFAULT_SOURCE@"
 source = ""

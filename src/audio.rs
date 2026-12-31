@@ -41,7 +41,20 @@ pub fn start(source: &str, tx: Sender<Msg>) -> Result<Child, String> {
         loop {
             match stdout.read(&mut chunk) {
                 Ok(0) => break,
-                Ok(n) => raw.extend_from_slice(&chunk[..n]),
+                Ok(n) => {
+                    raw.extend_from_slice(&chunk[..n]);
+                    // Feed the HUD waveform with the current chunk's loudness.
+                    let pairs = n / 2;
+                    if pairs > 0 {
+                        let mut sum = 0.0f64;
+                        for c in chunk[..pairs * 2].chunks_exact(2) {
+                            let s = i16::from_le_bytes([c[0], c[1]]) as f64 / 32768.0;
+                            sum += s * s;
+                        }
+                        let rms = (sum / pairs as f64).sqrt() as f32;
+                        crate::hud::set_level((rms * 6.0).sqrt().clamp(0.0, 1.0));
+                    }
+                }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 Err(_) => break,
             }

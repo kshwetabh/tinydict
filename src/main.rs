@@ -4,6 +4,7 @@ mod audio;
 mod config;
 mod daemon;
 mod hotkey;
+mod hud;
 mod inject;
 mod ipc;
 mod log;

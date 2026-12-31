@@ -12,7 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 tinyasr = { path = "third_party/tinyasr" }
-x11rb = { version = "0.13", features = ["xkb"] }
+x11rb = { version = "0.13", features = ["xkb", "shape"] }
 libc = "0.2"
 
 [profile.release]

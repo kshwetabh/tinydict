@@ -11,7 +11,7 @@ use tinyasr::Models;
 
 use crate::config::{Config, Mode};
 use crate::msg::Msg;
-use crate::{audio, hotkey, inject, ipc, notify, transcribe};
+use crate::{audio, hotkey, hud, inject, ipc, notify, transcribe};
 
 enum State {
     Idle,
@@ -36,10 +36,12 @@ pub fn run(verbose: bool) -> Result<(), String> {
     let loaded = transcribe::load_models_timed(&cfg)?;
     crate::log!("models loaded in {:.3}s from {}", loaded.seconds, cfg.model_dir.display());
     let models = Arc::new(loaded.models);
+    hud::spawn(cfg.hud);
     hotkey::spawn(tx.clone());
     notify::send(cfg.notify, "tinydict ready", "Ctrl+Space to dictate", false);
     let mut state = State::Idle;
     let res = event_loop(&cfg, &tx, &rx, &models, &mut state);
+    hud::hide();
     ipc::cleanup();
     crate::log!("daemon stopped");
     res
@@ -76,6 +78,7 @@ fn event_loop(cfg: &Config, tx: &Sender<Msg>, rx: &Receiver<Msg>, models: &Arc<M
                     audio::stop(child);
                     let _ = child.wait();
                 }
+                hud::hide();
                 crate::log!("quit requested");
                 return Ok(());
             }
@@ -92,6 +95,8 @@ fn start_if_idle(state: &mut State, cfg: &Config, tx: &Sender<Msg>, why: &str) {
         Ok(child) => {
             *state = State::Recording { child, started: Instant::now() };
             crate::log!("recording started ({why})");
+            hud::set_level(0.0);
+            hud::show_recording();
             notify::send(cfg.notify, "🎤 Listening", "Ctrl+Space to stop", false);
         }
         Err(e) => {
@@ -108,6 +113,7 @@ fn stop_if_recording(state: &mut State, cfg: &Config) {
             audio::stop(&mut child);
             crate::log!("recording stopped after {:.2}s", started.elapsed().as_secs_f64());
             *state = State::Stopping { child };
+            hud::show_transcribing();
             notify::send(cfg.notify, "✍️ Transcribing…", "", false);
         }
         other => *state = other,
@@ -134,6 +140,7 @@ fn handle_capture_done(samples: Vec<f32>, stderr: String, state: &mut State, cfg
     };
     let status = child.wait(); // reap parec
     if samples.is_empty() {
+        hud::hide();
         crate::log!(
             "no audio captured (parec status {:?}){}",
             status.ok().and_then(|s| s.code()),
@@ -177,6 +184,7 @@ fn handle_capture_done(samples: Vec<f32>, stderr: String, state: &mut State, cfg
                 notify::send(cfg.notify, "tinydict: transcription failed", &e, true);
             }
         }
+        hud::hide();
         let _ = tx.send(Msg::JobDone);
     });
 }
