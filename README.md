@@ -8,9 +8,12 @@ chat windows — speak, press **Ctrl+Space** again, and the transcript is typed
 right at the cursor in the focused window.
 
 - **100% on-device**: TinyASR int4 model (`en-ru-uk`, 33 MB) + Silero VAD +
-  tinypar paragraph model. No network, no accounts.
-- **Fast on this CPU**: AVX2 path on the i7-4650U; ~16× realtime, so a 12 s
-  utterance transcribes and types out in about 0.9 s after you stop speaking.
+  tinypar paragraph model (loaded lazily for long recordings). No network, no
+  accounts.
+- **Fast and compact on this CPU**: AVX2 path on the i7-4650U; ~18–21× realtime
+  on the 11 s JFK sample, so a 12 s utterance transcribes in about 0.55 s after
+  you stop speaking. The always-on daemon sits at ~49 MB resident and stays flat
+  after each dictation (see [BENCH.md](BENCH.md) for before/after measurements).
 - **Works in CLI apps**: text is typed with synthetic XTest keystrokes via
   `xdotool` (not clipboard paste), so it works in terminals too.
 - **Tailored for this laptop**: X11 hotkey grab via `x11rb`, audio capture via
@@ -71,8 +74,8 @@ recognition:
 ```sh
 tinydict file /tmp/samples/jfk.wav
 # And so my fellow Americans. Ask not what your country can do for you. ...
-# model load  0.45 s
-# transcribe  0.94 s (lang en, beam 4, threads 4) => 11.8x realtime
+# model load  0.34 s
+# transcribe  0.55 s (lang en, beam 4, threads 4) => 20.0x realtime
 ```
 
 ## Configuration
@@ -138,11 +141,17 @@ src/                     tinydict source (config, wav, transcribe, daemon,
 third_party/tinyasr/     vendored TinyASR crate (Apache-2.0, sparse source copy)
 scripts/get-models.sh    download + SHA-256 verify + gunzip models
 scripts/install.sh       build, install binary, autostart, config, models
+scripts/bench.py         interleaved A/B benchmark (time, CPU, peak RSS, text)
 packaging/config.toml    annotated default configuration
+.cargo/config.toml       -C target-cpu=haswell for this laptop's build
+BENCH.md                 before/after measurements and analysis
 ```
 
 TinyASR is vendored at upstream rev `c2e03f26` (`third_party/tinyasr/UPSTREAM`)
-and built as a path dependency with LTO; the only local modification is that
-the upstream README/source tree is kept sparse (no models or tests).
+and built as a path dependency with LTO. Besides keeping the source tree sparse
+(no upstream models), local patches are listed in `UPSTREAM`: lazy/selective model
+pieces and a smaller scratch pool for a flat daemon footprint, plus the
+`.cargo/config.toml` Haswell target flags. `scripts/bench.py` reproduces the
+measurements in `BENCH.md` against an older commit's binary.
 
 Licensed under MIT (this project); vendored TinyASR is Apache-2.0.

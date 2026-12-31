@@ -148,6 +148,10 @@ pub struct Files<'a> {
 pub struct Models {
     asr: model::Model,
     vad: Vad,
+    /// Paragraph model; with `std` it can be loaded after startup (`ensure_para_file`).
+    #[cfg(feature = "std")]
+    para: std::sync::OnceLock<Option<alloc::boxed::Box<tinypar::TinyPar>>>,
+    #[cfg(not(feature = "std"))]
     pub(crate) para: Option<tinypar::TinyPar>,
     #[cfg(feature = "std")]
     exec: Option<alloc::sync::Arc<par::Exec>>,
@@ -158,6 +162,9 @@ impl Models {
         Ok(Models {
             asr: crate::model::Model::from_bytes(f.asr)?,
             vad: Vad::from_onnx(f.vad)?,
+            #[cfg(feature = "std")]
+            para: std::sync::OnceLock::new(),
+            #[cfg(not(feature = "std"))]
             para: None,
             #[cfg(feature = "std")]
             exec: None,
@@ -172,30 +179,79 @@ impl Models {
         Ok(Models {
             asr: crate::model::Model::from_file(asr.as_ref())?,
             vad: Vad::from_onnx(&vad_bytes)?,
-            para: None,
+            para: std::sync::OnceLock::new(),
             exec: None,
         })
     }
 
     /// Bind an optional `tinypar` paragraph / line-break model (`.tpar`, uncompressed). `None` disables paragraphing.
     pub fn set_para(&mut self, para: Option<&[u8]>) -> Result<(), &'static str> {
-        self.para = match para {
-            Some(bytes) if !bytes.is_empty() => Some(tinypar::TinyPar::from_bytes(bytes)?),
+        let parsed = match para {
+            Some(bytes) if !bytes.is_empty() => Some(alloc::boxed::Box::new(tinypar::TinyPar::from_bytes(bytes)?)),
             _ => None,
         };
+        #[cfg(feature = "std")]
+        {
+            self.para = std::sync::OnceLock::new();
+            let _ = self.para.set(parsed);
+        }
+        #[cfg(not(feature = "std"))]
+        {
+            self.para = parsed.map(|b| *b);
+        }
         Ok(())
     }
 
     /// Bind an optional `tinypar` model from a file path. `None` disables paragraphing.
     #[cfg(feature = "std")]
     pub fn set_para_file(&mut self, para: Option<&std::path::Path>) -> Result<(), &'static str> {
-        self.para = match para {
+        match para {
             Some(p) => {
                 let bytes = std::fs::read(p).map_err(|_| "para file: cannot read")?;
-                if bytes.is_empty() { None } else { Some(tinypar::TinyPar::from_bytes(&bytes)?) }
+                self.set_para(Some(&bytes))
             }
-            None => None,
+            None => self.set_para(None),
+        }
+    }
+
+    /// Load the `tinypar` model now if it is not loaded yet. Callable through `&self` (e.g. from a worker thread
+    /// after a recording turned out to be long); safe to call concurrently and repeatedly. `&mut` variants above
+    /// remain for eager binding.
+    #[cfg(feature = "std")]
+    pub fn ensure_para_file(&self, para: &std::path::Path) -> Result<(), &'static str> {
+        if self.para.get().is_some() {
+            return Ok(());
+        }
+        let bytes = std::fs::read(para).map_err(|_| "para file: cannot read")?;
+        let parsed = if bytes.is_empty() {
+            None
+        } else {
+            Some(alloc::boxed::Box::new(tinypar::TinyPar::from_bytes(&bytes)?))
         };
+        let _ = self.para.set(parsed);
+        Ok(())
+    }
+
+    #[cfg(feature = "std")]
+    pub(crate) fn para(&self) -> Option<&tinypar::TinyPar> {
+        self.para.get().and_then(|p| p.as_deref())
+    }
+
+    #[cfg(not(feature = "std"))]
+    pub(crate) fn para(&self) -> Option<&tinypar::TinyPar> {
+        self.para.as_ref()
+    }
+
+    pub(crate) fn has_para(&self) -> bool {
+        self.para().is_some()
+    }
+
+    /// Keep only the configured language's writing rules and joiner output rows (the model pack carries several;
+    /// the dictation app fixes one language for the lifetime of the process). Saves the other languages' joiner
+    /// matrices; call before sharing the model.
+    pub fn retain_lang(&mut self, lang: &str) -> Result<(), String> {
+        let k = self.one_lang(lang)?;
+        self.asr.retain_lang(k);
         Ok(())
     }
 

@@ -218,7 +218,7 @@ impl Iterator for Transcription<'_> {
 
     fn next(&mut self) -> Option<Vec<Word>> {
         let m = self.m;
-        if let Some(ref para) = m.para {
+        if m.has_para() {
             if self.pending.is_empty() && !self.eof {
                 match m.with_threads(|| self.next_here()) {
                     Some(w) => self.pending.push_back(w),
@@ -253,6 +253,7 @@ impl Iterator for Transcription<'_> {
                 la_words.extend_from_slice(pw);
             }
             let la_sents = crate::tinypar::ParaState::split_texts(&la_words);
+            let para = m.para().expect("has_para checked above");
             return Some(self.para.format_piece(para, cur_w, &la_sents, m.code(self.lang)));
         }
         m.with_threads(|| self.next_here())

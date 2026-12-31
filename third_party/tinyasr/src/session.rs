@@ -210,7 +210,7 @@ impl<'m> Session<'m> {
         self.commit(true);
         self.stoks.clear();
         self.display();
-        if let Some(ref para) = self.m.para {
+        if let Some(para) = self.m.para() {
             let pieces = core::mem::take(&mut self.committed);
             let total_chars: usize = pieces.iter().map(|ws| crate::tinypar::ParaState::split_texts(ws).iter().map(|s| s.chars().count()).sum::<usize>()).sum();
             if pieces.len() >= 2 && total_chars >= crate::tinypar::MIN_PARA_CHARS {
@@ -424,7 +424,7 @@ impl<'m> Session<'m> {
         if let Some(w) = words.last() {
             self.last_end = w.end as f64;
         }
-        if self.m.para.is_some() {
+        if self.m.has_para() {
             self.committed.push(words.clone());
         }
         self.ev.push(Event::Commit(words));

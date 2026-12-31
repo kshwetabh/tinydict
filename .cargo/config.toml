@@ -1,0 +1,6 @@
+# This app is tuned for the build machine's CPU (the target laptop: Intel Haswell,
+# i7-4650U). TinyASR's big GEMM kernels still pick AVX2/AVX-512 at run time, but
+# compiling the scalar/autovectorized code (activations, convolutions, attention,
+# fbank, tinypar) for Haswell lets LLVM use AVX2+FMA there too.
+[build]
+rustflags = ["-C", "target-cpu=haswell"]

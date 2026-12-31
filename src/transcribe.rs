@@ -23,12 +23,8 @@ pub fn load_models(cfg: &Config) -> Result<Models, String> {
         ));
     }
     let mut models = Models::load_file(&asr, &vad).map_err(|e| format!("failed to load models: {e}"))?;
-    if !cfg.para.is_empty() {
-        let p = cfg.model_dir.join(&cfg.para);
-        if p.is_file() {
-            models.set_para_file(Some(&p)).map_err(|e| format!("failed to load {}: {e}", p.display()))?;
-        }
-    }
+    // The paragraph model is loaded lazily only for long recordings (see transcribe_pcm).
+    models.retain_lang(&cfg.lang)?;
     let threads = if cfg.threads == 0 {
         std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
     } else {
@@ -37,7 +33,29 @@ pub fn load_models(cfg: &Config) -> Result<Models, String> {
     if threads > 1 {
         models.set_threads(threads);
     }
+    release_memory();
     Ok(models)
+}
+
+/// Return freed allocator pages to the OS (keeps the resident set of the long-lived daemon flat
+/// after model load and after each dictation).
+#[cfg(target_os = "linux")]
+pub fn release_memory() {
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn release_memory() {}
+
+/// The configured tinypar file, if present on disk.
+pub fn para_file(cfg: &Config) -> Option<std::path::PathBuf> {
+    if cfg.para.is_empty() {
+        return None;
+    }
+    let p = cfg.model_dir.join(&cfg.para);
+    p.is_file().then_some(p)
 }
 
 /// Join TinyASR words into text, honouring the `join` flag (no space for joined units).
@@ -52,8 +70,18 @@ pub fn join_words(words: &[Word]) -> String {
     out
 }
 
+/// Recordings at least this long may produce enough text for tinypar paragraph breaks (the model's own
+/// minimum is 300 characters, roughly 20 s of speech); shorter dictations skip loading the 4 MiB model.
+const PARA_MIN_AUDIO_SECS: f32 = 15.0;
+
 /// Full-context (file) transcription of 16 kHz mono f32 PCM. Returns the joined text.
-pub fn transcribe_pcm(models: &Models, pcm: &[f32], lang: &str, beam: usize) -> Result<String, String> {
+/// `para`: optional tinypar model path, loaded on first long-enough transcription.
+pub fn transcribe_pcm(models: &Models, pcm: &[f32], lang: &str, beam: usize, para: Option<&std::path::Path>) -> Result<String, String> {
+    if pcm.len() as f32 / 16000.0 >= PARA_MIN_AUDIO_SECS {
+        if let Some(p) = para {
+            models.ensure_para_file(p).map_err(|e| format!("failed to load {}: {e}", p.display()))?;
+        }
+    }
     let mut tr = Transcription::new(models, lang, beam)?;
     tr.push(pcm);
     tr.finish();
@@ -61,7 +89,10 @@ pub fn transcribe_pcm(models: &Models, pcm: &[f32], lang: &str, beam: usize) -> 
     for mut piece in tr {
         all.append(&mut piece);
     }
-    Ok(join_words(&all).trim().to_string())
+    let text = join_words(&all).trim().to_string();
+    drop(all);
+    release_memory();
+    Ok(text)
 }
 
 pub struct Loaded {

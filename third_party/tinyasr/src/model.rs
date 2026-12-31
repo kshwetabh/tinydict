@@ -1791,6 +1791,20 @@ impl Model {
         })
     }
 
+    /// Drop every language except index `k` (writing rules, language embeddings and joiner output rows).
+    pub(crate) fn retain_lang(&mut self, k: usize) {
+        let lang = self.langs.swap_remove(k);
+        self.langs = vec![lang];
+        let lv = self.lang_vec.swap_remove(k);
+        self.lang_vec = vec![lv];
+        if !self.lang_dec.is_empty() {
+            let ld = self.lang_dec.swap_remove(k);
+            self.lang_dec = vec![ld];
+        }
+        let jo = self.joiner.out.swap_remove(k);
+        self.joiner.out = vec![jo];
+    }
+
     /// Stacks + output combination: x (t x dim0) at 50 Hz -> (ceil(t / 2) x 512) at 25 Hz.
     fn encode(&self, x: Vec<f32>, t: usize, mut states: Option<&mut [Vec<LayerState>]>, masked: &[bool]) -> (Vec<f32>, usize) {
         let mut outs: Vec<Vec<f32>> = Vec::new();

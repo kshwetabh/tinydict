@@ -62,8 +62,9 @@ mod imp {
 
     /// Smaller buffers are the allocator's business (values).
     const MIN: usize = 4096;
-    /// Values kept at most (12 MiB).
-    const CAP: usize = 3 << 20;
+    /// Values kept at most (512k f32 = 2 MiB). The upstream 3M (12 MiB) cap inflated the
+    /// resident set of the desktop daemon for little gain; 2 MiB keeps the hot scratch buffers.
+    const CAP: usize = 512 << 10;
 
     struct Pool {
         free: Vec<Vec<f32>>,

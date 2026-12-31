@@ -157,7 +157,8 @@ fn handle_capture_done(samples: Vec<f32>, stderr: String, state: &mut State, cfg
     let models = models.clone();
     thread::spawn(move || {
         let t = Instant::now();
-        let res = transcribe::transcribe_pcm(&models, &samples, &cfg.lang, cfg.beam);
+        let para = transcribe::para_file(&cfg);
+        let res = transcribe::transcribe_pcm(&models, &samples, &cfg.lang, cfg.beam, para.as_deref());
         let elapsed = t.elapsed().as_secs_f64();
         match res {
             Ok(text) if text.is_empty() => {

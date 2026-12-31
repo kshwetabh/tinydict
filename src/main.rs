@@ -18,6 +18,12 @@ use std::time::Instant;
 use config::Config;
 
 fn main() {
+    // Keep the heap compact: model loading and transcriber scratch buffers otherwise leave
+    // multiple glibc arenas' worth of freed pages mapped in the long-lived daemon.
+    #[cfg(target_os = "linux")]
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 1);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     std::process::exit(run(&args));
 }
@@ -156,7 +162,8 @@ fn file_impl(args: &[String]) -> Result<(), String> {
     let w = wav::read_wav(std::path::Path::new(&path))?;
     let dur = w.samples.len() as f64 / 16000.0;
     let t = Instant::now();
-    let text = transcribe::transcribe_pcm(&loaded.models, &w.samples, &cfg.lang, cfg.beam)?;
+    let para = transcribe::para_file(&cfg);
+    let text = transcribe::transcribe_pcm(&loaded.models, &w.samples, &cfg.lang, cfg.beam, para.as_deref())?;
     let elapsed = t.elapsed().as_secs_f64();
     let shown = if raw { text } else { text.trim().to_string() };
     println!("{shown}");
