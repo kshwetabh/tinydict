@@ -20,6 +20,10 @@ fn state_dir() -> PathBuf {
     home.join(".local").join("state").join("tinydict")
 }
 
+pub fn is_initialized() -> bool {
+    LOG_PATH.get().is_some()
+}
+
 pub fn init(verbose: bool) {
     VERBOSE.store(verbose, Ordering::Relaxed);
     START.get_or_init(Instant::now);

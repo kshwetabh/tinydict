@@ -1,31 +1,141 @@
 # tinydict
 
-Offline, push-to-talk / toggle voice dictation for this X11 (XFCE, Debian 13)
-laptop, powered by [TinyASR](https://github.com/dkaraush/tinyasr).
+Offline voice dictation for this X11 (XFCE, Debian 13) laptop, powered by
+[TinyASR](https://github.com/dkaraush/tinyasr).
 
-- Press **Ctrl+Space** anywhere (including inside terminals) to start/stop
-  dictation; the transcript is typed at the cursor in the focused window.
-- 100% on-device: TinyASR int4 model (`en-ru-uk`, 33 MB) + Silero VAD, CPU
-  only (AVX2 path on this Haswell i7-4650U).
-- Tailored to this machine: X11 hotkey via `x11rb`, audio capture via
-  PipeWire's `parec` (16 kHz mono), text injection via `xdotool` (XTest).
+Press **Ctrl+Space** anywhere — including inside terminals, editors, browsers or
+chat windows — speak, press **Ctrl+Space** again, and the transcript is typed
+right at the cursor in the focused window.
 
-## Layout
+- **100% on-device**: TinyASR int4 model (`en-ru-uk`, 33 MB) + Silero VAD +
+  tinypar paragraph model. No network, no accounts.
+- **Fast on this CPU**: AVX2 path on the i7-4650U; ~16× realtime, so a 12 s
+  utterance transcribes and types out in about 0.9 s after you stop speaking.
+- **Works in CLI apps**: text is typed with synthetic XTest keystrokes via
+  `xdotool` (not clipboard paste), so it works in terminals too.
+- **Tailored for this laptop**: X11 hotkey grab via `x11rb`, audio capture via
+  PipeWire's `parec` (server-side resampled to 16 kHz mono), `notify-send`
+  notifications, XFCE autostart.
 
+## Install
+
+```sh
+scripts/install.sh
 ```
-src/                 tinydict source
-third_party/tinyasr  vendored TinyASR source (Apache-2.0, sparse copy)
-scripts/get-models.sh  download + SHA-256 verify + gunzip models
-scripts/install.sh     build, install binary, autostart entry
+
+This builds the release binary and installs, for the current user only (no sudo):
+
+| What | Where |
+| --- | --- |
+| Binary | `~/.local/bin/tinydict` |
+| Config (only if absent) | `~/.config/tinydict/config.toml` |
+| Autostart entry | `~/.config/autostart/tinydict.desktop` |
+| Models (downloaded if absent) | `~/.local/share/tinyasr/models/` |
+| Daemon log | `~/.local/state/tinydict/daemon.log` |
+
+The installer starts the daemon immediately; at future logins XFCE starts it
+automatically. Runtime dependencies (already installed here): `parec`
+(`pulseaudio-utils`), `xdotool`, `notify-send` (`libnotify-bin`).
+
+## Use
+
+1. Click into any text field (terminal, browser, editor, chat…).
+2. Press **Ctrl+Space** → notification “🎤 Listening”.
+3. Speak.
+4. Press **Ctrl+Space** again → notification “✍️ Transcribing…”, then the text
+   is typed at the cursor.
+
+With `mode = "hold"` in the config, hold **Ctrl+Space** while speaking and
+release it to transcribe (push-to-talk).
+
+### CLI
+
+```sh
+tinydict daemon [--verbose]      # run the hotkey daemon in the foreground
+tinydict toggle                  # start/stop recording in a running daemon
+tinydict quit                    # stop the running daemon
+tinydict file <audio.wav> [--lang ru] [--beam 4] [--threads 0] [--no-para]
+tinydict version
 ```
 
-## Quick start
+`tinydict file` reads PCM16 or float32 WAV (mono/stereo, any rate; resampled to
+16 kHz) and prints the transcript plus timing. Use it to benchmark or check
+recognition:
+
+```sh
+tinydict file /tmp/samples/jfk.wav
+# And so my fellow Americans. Ask not what your country can do for you. ...
+# model load  0.45 s
+# transcribe  0.94 s (lang en, beam 4, threads 4) => 11.8x realtime
+```
+
+## Configuration
+
+`~/.config/tinydict/config.toml` — all keys optional; defaults shown in
+[`packaging/config.toml`](packaging/config.toml):
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `lang` | `"en"` | Recognition language: `en`, `ru`, or `uk` (one per run) |
+| `model` | `"en-ru-uk"` | Model pack name (`<model>.tzf` in `model_dir`) |
+| `model_dir` | `~/.local/share/tinyasr/models` | Where models live |
+| `vad` | `"silero_vad.onnx"` | Silero VAD model file |
+| `para` | `"tinypar.tpar"` | Paragraph/line-break model (`""` disables) |
+| `threads` | `0` | Worker threads; `0` = all logical CPUs (4 here) |
+| `beam` | `4` | Full-context beam width (`1` = greedy, fastest) |
+| `mode` | `"toggle"` | `"toggle"` or `"hold"` (push-to-talk) |
+| `type_delay_ms` | `2` | Delay between synthetic keystrokes |
+| `notify` | `true` | Desktop notifications |
+| `source` | `""` | PipeWire/Pulse source for `parec`; `""` = default mic |
+
+After editing the config, restart the daemon:
+
+```sh
+tinydict quit; tinydict daemon >/dev/null 2>&1 &
+```
+
+If you want a quick language switch, assign an XFCE keyboard shortcut or shell
+alias that edits `lang` and restarts the daemon (or just run two configs — only
+one daemon can run per user).
+
+## Troubleshooting
+
+- **Log**: `~/.local/state/tinydict/daemon.log` — records every hotkey,
+  recording length, transcription time, typed character count and the text.
+  Run `tinydict daemon --verbose` in a terminal to stream the log.
+- **“Ctrl+Space is already grabbed by another program”**: another app holds the
+  key; stop it (e.g. an IME or `xbindkeys`) or change the grab in
+  `src/hotkey.rs`.
+- **No audio**: test the mic with `parec --rate=16000 --channels=1
+  --format=s16le | wavpack`/`arecord`; set `source` in the config to a specific
+  `pactl list short sources` name.
+- **Nothing gets typed**: make sure the target is an X11 window with a focused
+  text field; check `xdotool` is installed.
+- **Model fetch failed**: `scripts/get-models.sh` downloads from HuggingFace
+  (`TelegramMessenger/TinyASR`) and verifies SHA-256 checksums; rerun it when
+  online.
+
+## Development
 
 ```sh
 cargo build --release
-scripts/get-models.sh
-./target/release/tinydict file /path/to/16k.wav     # try transcription
-./target/release/tinydict daemon                     # run in foreground
+cargo test
+scripts/get-models.sh          # fetch + verify models (idempotent)
 ```
 
-(Full usage docs are completed in the final milestone.)
+Layout:
+
+```
+src/                     tinydict source (config, wav, transcribe, daemon,
+                         hotkey, audio, inject, ipc, notify, log, msg)
+third_party/tinyasr/     vendored TinyASR crate (Apache-2.0, sparse source copy)
+scripts/get-models.sh    download + SHA-256 verify + gunzip models
+scripts/install.sh       build, install binary, autostart, config, models
+packaging/config.toml    annotated default configuration
+```
+
+TinyASR is vendored at upstream rev `c2e03f26` (`third_party/tinyasr/UPSTREAM`)
+and built as a path dependency with LTO; the only local modification is that
+the upstream README/source tree is kept sparse (no models or tests).
+
+Licensed under MIT (this project); vendored TinyASR is Apache-2.0.

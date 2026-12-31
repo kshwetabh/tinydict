@@ -38,6 +38,10 @@ fn run(args: &[String]) -> i32 {
                 Ok(()) => 0,
                 Err(e) => {
                     eprintln!("tinydict: {e}");
+                    if crate::log::is_initialized() {
+                        crate::log!("daemon error: {e}");
+                        notify::send(true, "tinydict failed to start", &e, true);
+                    }
                     1
                 }
             }

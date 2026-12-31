@@ -1,0 +1,39 @@
+# tinydict configuration — ~/.config/tinydict/config.toml
+# Every key is optional; the values below are the built-in defaults.
+# After editing, restart the daemon:  tinydict quit && tinydict daemon &
+
+# Recognition language: one of the languages in the loaded model pack.
+# For en-ru-uk.tzf: "en", "ru", or "uk".
+lang = "en"
+
+# Model pack name in model_dir (<model>.tzf) and folder holding the models.
+model = "en-ru-uk"
+# model_dir = "~/.local/share/tinyasr/models"
+
+# VAD model (Silero ONNX) inside model_dir.
+vad = "silero_vad.onnx"
+
+# Paragraph/line-break model inside model_dir ("" disables it).
+para = "tinypar.tpar"
+
+# TinyASR worker threads; 0 = use all logical CPUs (4 on this i7-4650U).
+threads = 0
+
+# Beam width of the full-context decoding pass: 1 = greedy/fastest, 4 = default.
+beam = 4
+
+# Hotkey behaviour:
+#   "toggle"  tap Ctrl+Space to start, tap again to stop and transcribe (default)
+#   "hold"    hold Ctrl+Space while speaking, release to stop (push-to-talk)
+mode = "toggle"
+
+# Delay in ms between synthetic keystrokes when typing the transcript.
+# 2 ms is fast and reliable in terminals and GUI apps here.
+type_delay_ms = 2
+
+# Desktop notifications for listening/transcribing/errors.
+notify = true
+
+# PulseAudio/PipeWire source name for parec. "" = system default source.
+# Examples: "alsa_input.pci-0000_00_1b.0.analog-stereo", "@DEFAULT_SOURCE@"
+source = ""
