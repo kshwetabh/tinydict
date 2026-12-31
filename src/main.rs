@@ -1,6 +1,14 @@
 //! tinydict — Ctrl+Space voice dictation for this X11/XFCE laptop, powered by TinyASR.
 
+mod audio;
 mod config;
+mod daemon;
+mod hotkey;
+mod inject;
+mod ipc;
+mod log;
+mod msg;
+mod notify;
 mod transcribe;
 mod wav;
 
@@ -24,6 +32,18 @@ fn run(args: &[String]) -> i32 {
             0
         }
         Some("file") => cmd_file(&args[1..]),
+        Some("daemon") => {
+            let verbose = args[1..].iter().any(|a| a == "--verbose" || a == "-v");
+            match daemon::run(verbose) {
+                Ok(()) => 0,
+                Err(e) => {
+                    eprintln!("tinydict: {e}");
+                    1
+                }
+            }
+        }
+        Some("toggle") => cmd_ipc("toggle"),
+        Some("quit") => cmd_ipc("quit"),
         other => {
             eprintln!("tinydict: unknown command {other:?}\n");
             print_help();
@@ -56,6 +76,23 @@ CONFIG:
 "#,
         ver = env!("CARGO_PKG_VERSION")
     );
+}
+
+fn cmd_ipc(cmd: &str) -> i32 {
+    match ipc::send_command(cmd) {
+        Ok(resp) => {
+            if resp == "ok" {
+                0
+            } else {
+                eprintln!("tinydict: unexpected reply to {cmd}: {resp}");
+                1
+            }
+        }
+        Err(e) => {
+            eprintln!("tinydict: {e}");
+            1
+        }
+    }
 }
 
 fn cmd_file(args: &[String]) -> i32 {
