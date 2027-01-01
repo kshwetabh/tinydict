@@ -3,17 +3,26 @@ name = "tinydict"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Ctrl+Space voice dictation for X11 (XFCE / Debian 13), powered by TinyASR"
+description = "Hotkey voice dictation for X11 (XFCE / Debian 13) and Windows, powered by TinyASR"
 publish = false
 
 [[bin]]
 name = "tinydict"
 path = "src/main.rs"
 
+[[bin]]
+name = "tinydictw"
+path = "src/bin/tinydictw.rs"
+
 [dependencies]
 tinyasr = { path = "third_party/tinyasr" }
+
+[target.'cfg(not(windows))'.dependencies]
 x11rb = { version = "0.13", features = ["xkb", "shape"] }
 libc = "0.2"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_DataExchange", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Pipes", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 opt-level = 3

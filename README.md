@@ -1,7 +1,8 @@
 # tinydict
 
 Offline voice dictation for this X11 (XFCE, Debian 13) laptop, powered by
-[TinyASR](https://github.com/dkaraush/tinyasr).
+[TinyASR](https://github.com/dkaraush/tinyasr). It also runs on Windows 10/11:
+see [Windows](#windows). Everything else in this README describes the Linux laptop.
 
 Press **Ctrl+Space** anywhere — including inside terminals, editors, browsers or
 chat windows — speak, press **Ctrl+Space** again, and the transcript is typed
@@ -63,7 +64,7 @@ release it to transcribe (push-to-talk).
 tinydict daemon [--verbose]      # run the hotkey daemon in the foreground
 tinydict toggle                  # start/stop recording in a running daemon
 tinydict quit                    # stop the running daemon
-tinydict file <audio.wav> [--lang ru] [--beam 4] [--threads 0] [--no-para]
+tinydict file <audio.wav> [--lang ru] [--beam 4] [--threads 0] [--no-para] [--streaming]
 tinydict version
 ```
 
@@ -90,9 +91,12 @@ tinydict file /tmp/samples/jfk.wav
 | `model_dir` | `~/.local/share/tinyasr/models` | Where models live |
 | `vad` | `"silero_vad.onnx"` | Silero VAD model file |
 | `para` | `"tinypar.tpar"` | Paragraph/line-break model (`""` disables) |
-| `threads` | `0` | Worker threads; `0` = all logical CPUs (4 here) |
+| `threads` | `0` (Windows: `4`) | Worker threads; `0` = all logical CPUs (4 here) |
 | `beam` | `4` | Full-context beam width (`1` = greedy, fastest) |
 | `mode` | `"toggle"` | `"toggle"` or `"hold"` (push-to-talk) |
+| `streaming` | `false` (Windows: `true`) | Transcribe recordings of 15 s or more while they are being made, so only the last sentence is left at stop; same text |
+| `hotkey` | `"ctrl+space"` (Windows: `"ctrl+alt+space"`) | Global hotkey: `ctrl`, `alt`, `shift`, `super` plus `space`, a letter, a digit or `f1`–`f24` |
+| `insert` | `"type"` (Windows: `"paste"`) | How the text is inserted; `"paste"` exists on Windows only |
 | `type_delay_ms` | `2` | Delay between synthetic keystrokes |
 | `notify` | `true` | Desktop notifications |
 | `hud` | `true` | On-screen recording pill (pulsing dot + live waveform) |
@@ -108,14 +112,87 @@ If you want a quick language switch, assign an XFCE keyboard shortcut or shell
 alias that edits `lang` and restarts the daemon (or just run two configs — only
 one daemon can run per user).
 
+## Windows
+
+The same daemon and CLI build natively for Windows 10/11 (x86-64). Nothing
+besides the two `.exe` files and the models is needed at run time.
+
+| Part | Linux | Windows |
+| --- | --- | --- |
+| Hotkey | X11 key grab, Ctrl+Space | `RegisterHotKey`, **Ctrl+Alt+Space** |
+| Microphone | `parec` | waveIn (winmm) at 16 kHz mono, resampled by Windows |
+| Text insertion | `xdotool type` | clipboard paste (default) or `SendInput` typing |
+| HUD | X11 Shape window | layered click-through window, on the monitor of the focused window |
+| Notifications | `notify-send` | tray icon; balloons only for errors and "heard nothing" |
+| CLI ↔ daemon | Unix socket | named pipe `\\.\pipe\tinydict-<user>` |
+
+### Install
+
+Needs Rust with the MSVC toolchain. From the repository folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+| What | Where |
+| --- | --- |
+| `tinydict.exe`, `tinydictw.exe` | `%LOCALAPPDATA%\Programs\tinydict` |
+| Config (only if absent) | `%APPDATA%\tinydict\config.toml` |
+| Models (downloaded if absent) | `%LOCALAPPDATA%\tinyasr\models` |
+| Start at sign-in | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `tinydict` |
+| Daemon log | `%LOCALAPPDATA%\tinydict\daemon.log` |
+
+No administrator rights are used. `-NoAutostart` skips the sign-in entry,
+`-NoStart` does not start the daemon, and `-Uninstall` stops the daemon and
+removes the binaries and the sign-in entry (config, models and log stay).
+
+`tinydictw.exe` starts the daemon without a console window; that is what the
+sign-in entry runs. `tinydict.exe` is the console program for the CLI commands
+(`toggle`, `quit`, `file`, `version`) and for `tinydict daemon --verbose`.
+
+### Use
+
+Press **Ctrl+Alt+Space**, speak, press it again: the text is pasted into the
+focused window. The tray icon's menu has **Quit tinydict**. Defaults are in
+[`packaging/config.windows.toml`](packaging/config.windows.toml).
+
+### Things to know
+
+- **Clipboard**: with `insert = "paste"` the transcript goes through the
+  clipboard and Ctrl+V, then the previous clipboard *text* is put back (about
+  0.4 s later; formatting of copied rich text is not kept). It is marked so the
+  clipboard history (Win+V) does not record it. If the clipboard holds an image
+  or files, tinydict types instead of pasting so they are not lost.
+- **Typing**: `insert = "type"` sends keystrokes and never touches the
+  clipboard. Use it where Ctrl+V does not paste (Git Bash, for example). Some
+  programs scramble fast synthetic typing: in Windows 11 Notepad, text typed at
+  the default speed came out in reverse order. Raise `type_delay_ms` there.
+- **Administrator windows**: Windows does not pass synthetic input to elevated
+  windows, so nothing arrives there unless tinydict itself runs elevated.
+- **Microphone**: the Windows default recording device is used; set `source` to
+  part of a device name (e.g. `"Jabra"`) to pick another. *Settings → Privacy &
+  security → Microphone → Let desktop apps access your microphone* must be on.
+- **Hotkey taken**: if another program already registered the hotkey, a balloon
+  says so; set a different `hotkey` and restart the daemon.
+- **Speed**: on a CPU with performance and efficiency cores tinydict keeps
+  itself on the performance cores and uses 4 threads there, which measured
+  about twice as fast as all 22 logical CPUs for a third of the CPU time
+  ([BENCH.md](BENCH.md#windows-core-ultra-7-165h)). `threads = 1` uses the
+  least CPU.
+- **Streaming**: with `streaming = true` a recording of 15 s or more is
+  transcribed sentence by sentence while you speak; when you stop, only the
+  last sentence is left (about 0.3 s for a one-minute dictation instead of
+  3–4 s). Shorter recordings are transcribed at stop, as before. Check it on a
+  file with `tinydict file <audio.wav> --streaming`.
+
 ## Troubleshooting
 
 - **Log**: `~/.local/state/tinydict/daemon.log` — records every hotkey,
   recording length, transcription time, typed character count and the text.
   Run `tinydict daemon --verbose` in a terminal to stream the log.
 - **“Ctrl+Space is already grabbed by another program”**: another app holds the
-  key; stop it (e.g. an IME or `xbindkeys`) or change the grab in
-  `src/hotkey.rs`.
+  key; stop it (e.g. an IME or `xbindkeys`) or set another `hotkey` in the
+  config.
 - **No audio**: test the mic with `parec --rate=16000 --channels=1
   --format=s16le | wavpack`/`arecord`; set `source` in the config to a specific
   `pactl list short sources` name.
@@ -136,14 +213,20 @@ scripts/get-models.sh          # fetch + verify models (idempotent)
 Layout:
 
 ```
-src/                     tinydict source (config, wav, transcribe, daemon,
-                         hotkey, audio, hud, inject, ipc, notify, log, msg)
+src/                     shared source (config, paths, wav, transcribe, daemon,
+                         hud renderer, log, msg)
+src/linux/               X11 backends (hotkey, audio, hud, inject, ipc, notify)
+src/windows/             Win32 backends for the same six modules
+src/bin/tinydictw.rs     Windows launcher that starts the daemon without a console
 third_party/tinyasr/     vendored TinyASR crate (Apache-2.0, sparse source copy)
 scripts/get-models.sh    download + SHA-256 verify + gunzip models
 scripts/install.sh       build, install binary, autostart, config, models
-scripts/bench.py         interleaved A/B benchmark (time, CPU, peak RSS, text)
+scripts/get-models.ps1   the same two scripts for Windows
+scripts/install.ps1
+scripts/bench.py         interleaved A/B benchmark (time, CPU, peak RSS, text; Linux)
 packaging/config.toml    annotated default configuration
-.cargo/config.toml       -C target-cpu=haswell for this laptop's build
+packaging/config.windows.toml   the same for Windows
+.cargo/config.toml       per-target CPU flags (haswell for this laptop's build)
 BENCH.md                 before/after measurements and analysis
 ```
 

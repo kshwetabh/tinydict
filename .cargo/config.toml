@@ -2,5 +2,11 @@
 # i7-4650U). TinyASR's big GEMM kernels still pick AVX2/AVX-512 at run time, but
 # compiling the scalar/autovectorized code (activations, convolutions, attention,
 # fbank, tinypar) for Haswell lets LLVM use AVX2+FMA there too.
-[build]
+[target.x86_64-unknown-linux-gnu]
 rustflags = ["-C", "target-cpu=haswell"]
+
+# The Windows machine (Core Ultra 7 165H) gets the same AVX2+FMA baseline
+# (x86-64-v3); the C runtime is linked statically so the .exe needs no
+# Visual C++ redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-cpu=x86-64-v3", "-C", "target-feature=+crt-static"]

@@ -1,0 +1,62 @@
+# tinydict configuration for Windows — %APPDATA%\tinydict\config.toml
+# Every key is optional; the values below are the built-in defaults.
+# After editing, restart the daemon:  tinydict quit, then start tinydictw.exe
+
+# Recognition language: one of the languages in the loaded model pack.
+# For en-ru-uk.tzf: "en", "ru", or "uk".
+lang = "en"
+
+# Model pack name in model_dir (<model>.tzf) and folder holding the models.
+model = "en-ru-uk"
+# model_dir = "~/AppData/Local/tinyasr/models"
+
+# VAD model (Silero ONNX) inside model_dir.
+vad = "silero_vad.onnx"
+
+# Paragraph/line-break model inside model_dir ("" disables it).
+para = "tinypar.tpar"
+
+# TinyASR worker threads. tinydict keeps itself on the performance cores of a
+# CPU that also has efficiency cores; 4 threads measured fastest on the
+# Core Ultra 7 165H (1 uses the least CPU, 0 = every performance-core CPU).
+threads = 4
+
+# Beam width of the full-context decoding pass: 1 = greedy/fastest, 4 = default.
+beam = 4
+
+# Global hotkey: any of ctrl, alt, shift, win plus space, a letter, a digit or f1-f24.
+# Ctrl+Space is avoided here because editors use it for autocomplete.
+hotkey = "ctrl+alt+space"
+
+# Transcribe recordings of 15 s and more while they are still being made, so that
+# only the last sentence is left when you stop. Same text as with false.
+streaming = true
+
+# Hotkey behaviour:
+#   "toggle"  tap the hotkey to start, tap again to stop and transcribe (default)
+#   "hold"    hold the hotkey while speaking, release to stop (push-to-talk)
+mode = "toggle"
+
+# How the transcript reaches the focused window:
+#   "paste"  put it on the clipboard and send Ctrl+V; the previous clipboard text is
+#            put back afterwards (default). If the clipboard holds an image or files,
+#            tinydict types instead so they are not lost.
+#   "type"   synthetic keystrokes, one character at a time. Use it where Ctrl+V does
+#            not paste (for example Git Bash). Some programs, Windows 11 Notepad
+#            among them, scramble fast typing; raise type_delay_ms if that happens.
+insert = "paste"
+
+# Delay in ms between synthetic keystrokes (only for insert = "type").
+type_delay_ms = 2
+
+# Balloon notifications from the tray icon for errors and "heard nothing".
+notify = true
+
+# On-screen recording indicator: a floating pill at the bottom of the screen
+# with a pulsing red dot and audio-reactive waveform while recording, then
+# bouncing dots while transcribing. Click-through; never takes the focus.
+hud = true
+
+# Recording device: "" = the Windows default recording device. Otherwise part of
+# the device's name as shown in Sound settings (e.g. "Jabra"), or its number.
+source = ""

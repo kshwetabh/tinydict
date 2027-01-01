@@ -22,9 +22,16 @@ threads = 0
 # Beam width of the full-context decoding pass: 1 = greedy/fastest, 4 = default.
 beam = 4
 
+# Global hotkey: any of ctrl, alt, shift, super plus space, a letter, a digit or f1-f24.
+hotkey = "ctrl+space"
+
+# Transcribe recordings of 15 s and more while they are still being made, so that
+# only the last sentence is left when you stop. Same text; off by default here.
+streaming = false
+
 # Hotkey behaviour:
-#   "toggle"  tap Ctrl+Space to start, tap again to stop and transcribe (default)
-#   "hold"    hold Ctrl+Space while speaking, release to stop (push-to-talk)
+#   "toggle"  tap the hotkey to start, tap again to stop and transcribe (default)
+#   "hold"    hold the hotkey while speaking, release to stop (push-to-talk)
 mode = "toggle"
 
 # Delay in ms between synthetic keystrokes when typing the transcript.

@@ -103,3 +103,44 @@ is not achievable for this model/hardware without changing quality or the model:
 Validation: `cargo test --release -p tinyasr` (32 + 2 doctests) and
 `cargo test --release -p tinydict` (9) pass; transcripts match the baseline on all
 four `jfk` clips and on the espeak multi-sentence test clips.
+
+## Windows (Core Ultra 7 165H)
+
+Hardware: Intel Core Ultra 7 165H (6 performance cores with 2 threads each and 10
+efficiency cores: 22 logical CPUs), Windows 11, 64 GB RAM, balanced power plan, on AC.
+Same model and settings as above (`en-ru-uk.tzf`, English, beam 4). The machine was in
+normal use during the runs (other programs at 2–30% CPU), so single timings vary a lot;
+binaries and settings were run interleaved and the median is shown with the range.
+
+`tinydict file`, `jfk.wav` (11.0 s), 21 runs each. CPU time is for the whole process and
+includes about 0.5 s of model load.
+
+| threads | cores | transcribe median (min–max) | CPU time median | peak working set |
+|---|---|---:|---:|---:|
+| 22 (first Windows build) | any | 1.15 s (0.65–1.50) | 5.8 s | 87.6 MB |
+| 1 | performance | 0.98 s (0.82–1.54) | 1.6 s | 68.8 MB |
+| 2 | performance | 0.69 s (0.60–1.04) | 1.8 s | 70.2 MB |
+| 3 | performance | 0.62 s (0.51–1.48) | 1.9 s | 71.5 MB |
+| 4 (default) | performance | 0.54 s (0.47–0.95) | 2.0 s | 73.2 MB |
+| 6 | performance | 0.59 s (0.46–0.96) | 2.4 s | 77.4 MB |
+
+Keeping the process on the performance cores matters once there is more than one
+thread: in one batch of 15 runs, 4 threads took 1.17 s (median) on any core and 0.55 s on
+the performance cores. For a single thread it made no measurable difference.
+
+`jfk_long.wav` (57.4 s, paragraph model in use), 7 runs each:
+
+| version | transcribe median (min–max) | CPU time median | text ready after the end of the audio |
+|---|---:|---:|---:|
+| 22 threads, any core, in one go | 6.39 s (4.94–6.83) | 28.9 s | 6.39 s |
+| 4 threads, performance cores, in one go | 3.20 s (2.38–4.80) | 7.9 s | 3.20 s |
+| the same with `--streaming` | 3.36 s (2.84–5.81) | 8.0 s | 0.29 s (0.23–0.33) |
+| 1 thread with `--streaming` | 5.59 s (4.57–6.73) | 5.7 s | 0.58 s (0.47–0.68) |
+
+The transcripts were identical in every row. `--streaming` feeds the file in 50 ms
+chunks through the code the daemon uses with `streaming = true`; what it leaves for the
+end of the audio is the last sentence. Recordings shorter than 15 s are not streamed
+(the 11 s clip above takes the same time either way).
+
+What this does not show: the daemon with a live microphone was not timed, and the idle
+daemon was only sampled once (0.05 s of CPU in 30 s; 59 MB working set).

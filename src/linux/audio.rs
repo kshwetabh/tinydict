@@ -8,10 +8,32 @@ use std::sync::mpsc::Sender;
 
 use crate::msg::Msg;
 
+/// A running capture: the `parec` child process.
+pub struct Capture(Child);
+
+impl Capture {
+    /// Ask `parec` to stop; the reader thread then sees EOF and reports the audio.
+    pub fn stop(&mut self) {
+        if let Ok(pid) = i32::try_from(self.0.id()) {
+            // SIGTERM (not kill()) so parec flushes the pipe cleanly.
+            unsafe {
+                libc::kill(pid, libc::SIGTERM);
+            }
+        }
+    }
+
+    /// Reap `parec`; returns how it ended, for the log.
+    pub fn finish(mut self) -> String {
+        format!("parec status {:?}", self.0.wait().ok().and_then(|s| s.code()))
+    }
+}
+
 /// Start `parec`; a reader thread drains stdout and sends `Msg::CaptureDone`
 /// with the captured 16 kHz mono f32 samples once the process closes the pipe.
 /// stderr is collected too, so an immediate parec failure has a readable reason.
-pub fn start(source: &str, tx: Sender<Msg>) -> Result<Child, String> {
+/// `sink` (streaming transcription) also gets the samples as they arrive; it is dropped
+/// when the recording ends.
+pub fn start(source: &str, tx: Sender<Msg>, sink: Option<Sender<Vec<f32>>>) -> Result<Capture, String> {
     let mut cmd = Command::new("parec");
     cmd.args(["--raw", "--rate=16000", "--channels=1", "--format=s16le", "--latency-msec=50"]);
     if !source.is_empty() {
@@ -38,11 +60,20 @@ pub fn start(source: &str, tx: Sender<Msg>) -> Result<Child, String> {
         });
         let mut raw: Vec<u8> = Vec::with_capacity(64 * 1024);
         let mut chunk = [0u8; 8192];
+        let mut sent = 0usize;
         loop {
             match stdout.read(&mut chunk) {
                 Ok(0) => break,
                 Ok(n) => {
                     raw.extend_from_slice(&chunk[..n]);
+                    // Pass on the whole samples read so far (a read may end in the middle of one).
+                    if let Some(sink) = &sink {
+                        let whole = raw.len() & !1;
+                        if whole > sent {
+                            let _ = sink.send(raw[sent..whole].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect());
+                            sent = whole;
+                        }
+                    }
                     // Feed the HUD waveform with the current chunk's loudness.
                     let pairs = n / 2;
                     if pairs > 0 {
@@ -59,19 +90,11 @@ pub fn start(source: &str, tx: Sender<Msg>) -> Result<Child, String> {
                 Err(_) => break,
             }
         }
+        // the streaming transcription finishes once its sender is gone
+        drop(sink);
         let samples: Vec<f32> = raw.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
         let stderr = err_thread.join().unwrap_or_default();
         let _ = tx.send(Msg::CaptureDone { samples, stderr });
     });
-    Ok(child)
-}
-
-/// Ask `parec` to stop; the reader thread then sees EOF and reports the audio.
-pub fn stop(child: &mut Child) {
-    if let Ok(pid) = i32::try_from(child.id()) {
-        // SIGTERM (not kill()) so parec flushes the pipe cleanly.
-        unsafe {
-            libc::kill(pid, libc::SIGTERM);
-        }
-    }
+    Ok(Capture(child))
 }

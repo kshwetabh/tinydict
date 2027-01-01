@@ -1,5 +1,6 @@
-//! Tiny append-only daemon log: `~/.local/state/tinydict/daemon.log` (rotated to
-//! `.old` past 1 MiB on startup). Also echoes to stderr with `--verbose`.
+//! Tiny append-only daemon log: `~/.local/state/tinydict/daemon.log`
+//! (`%LOCALAPPDATA%\tinydict\daemon.log` on Windows), rotated to `.old` past 1 MiB on
+//! startup. Also echoes to stderr with `--verbose`.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -12,14 +13,6 @@ static START: OnceLock<Instant> = OnceLock::new();
 static VERBOSE: AtomicBool = AtomicBool::new(false);
 static LOG_PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
 
-fn state_dir() -> PathBuf {
-    if let Some(x) = std::env::var_os("XDG_STATE_HOME").filter(|x| !x.is_empty()) {
-        return PathBuf::from(x).join("tinydict");
-    }
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    home.join(".local").join("state").join("tinydict")
-}
-
 pub fn is_initialized() -> bool {
     LOG_PATH.get().is_some()
 }
@@ -28,7 +21,7 @@ pub fn init(verbose: bool) {
     VERBOSE.store(verbose, Ordering::Relaxed);
     START.get_or_init(Instant::now);
     let path = LOG_PATH.get_or_init(|| {
-        let dir = state_dir();
+        let dir = crate::paths::state_dir();
         if std::fs::create_dir_all(&dir).is_err() {
             return None;
         }

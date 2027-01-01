@@ -1,17 +1,33 @@
-//! tinydict — Ctrl+Space voice dictation for this X11/XFCE laptop, powered by TinyASR.
+//! tinydict — hotkey voice dictation for this X11/XFCE laptop and for Windows, powered by TinyASR.
 
-mod audio;
 mod config;
 mod daemon;
-mod hotkey;
 mod hud;
-mod inject;
-mod ipc;
 mod log;
 mod msg;
-mod notify;
+mod paths;
 mod transcribe;
 mod wav;
+
+// Platform backends: X11 + parec + xdotool in `linux/`, Win32 in `windows/`.
+#[cfg_attr(windows, path = "windows/audio.rs")]
+#[cfg_attr(not(windows), path = "linux/audio.rs")]
+mod audio;
+#[cfg_attr(windows, path = "windows/hotkey.rs")]
+#[cfg_attr(not(windows), path = "linux/hotkey.rs")]
+mod hotkey;
+#[cfg_attr(windows, path = "windows/inject.rs")]
+#[cfg_attr(not(windows), path = "linux/inject.rs")]
+mod inject;
+#[cfg_attr(windows, path = "windows/ipc.rs")]
+#[cfg_attr(not(windows), path = "linux/ipc.rs")]
+mod ipc;
+#[cfg_attr(windows, path = "windows/notify.rs")]
+#[cfg_attr(not(windows), path = "linux/notify.rs")]
+mod notify;
+#[cfg(windows)]
+#[path = "windows/util.rs"]
+mod winutil;
 
 use std::time::Instant;
 
@@ -24,6 +40,9 @@ fn main() {
     unsafe {
         libc::mallopt(libc::M_ARENA_MAX, 1);
     }
+    // On a CPU with performance and efficiency cores, stay on the performance cores.
+    #[cfg(windows)]
+    winutil::prefer_performance_cores();
     let args: Vec<String> = std::env::args().skip(1).collect();
     std::process::exit(run(&args));
 }
@@ -64,12 +83,13 @@ fn run(args: &[String]) -> i32 {
 }
 
 fn print_help() {
+    let cfg = Config::default();
     println!(
-        r#"tinydict {ver} — offline voice dictation for X11 (TinyASR)
+        r#"tinydict {ver} — offline voice dictation for X11 and Windows (TinyASR)
 
 USAGE:
     tinydict file <audio.wav> [options]   transcribe a WAV file (shows timing)
-    tinydict daemon [--verbose]           listen for Ctrl+Space and dictate
+    tinydict daemon [--verbose]           listen for the hotkey ({hotkey}) and dictate
     tinydict toggle                       toggle recording in a running daemon
     tinydict quit                         stop a running daemon
     tinydict version                      print version
@@ -79,13 +99,18 @@ FILE OPTIONS:
     --beam <n>         full-context beam width, 1 = greedy fastest (default: 4)
     --threads <n>      TinyASR worker threads, 0 = all CPUs (default: 0)
     --no-para          disable tinypar paragraph/line-break formatting
+    --streaming        feed the audio in 50 ms chunks, as the daemon's streaming mode gets it
     --raw              print raw joined text without trimming
 
 CONFIG:
-    ~/.config/tinydict/config.toml   (optional; all keys have defaults)
-    models: ~/.local/share/tinyasr/models/ (fetch with scripts/get-models.sh)
+    {config}   (optional; all keys have defaults)
+    models: {models} (fetch with {get_models})
 "#,
-        ver = env!("CARGO_PKG_VERSION")
+        ver = env!("CARGO_PKG_VERSION"),
+        hotkey = cfg.hotkey.label(),
+        config = Config::path().display(),
+        models = cfg.model_dir.display(),
+        get_models = paths::GET_MODELS,
     );
 }
 
@@ -121,6 +146,7 @@ fn file_impl(args: &[String]) -> Result<(), String> {
     let mut path: Option<String> = None;
     let mut raw = false;
     let mut no_para = false;
+    let mut streaming = false;
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
@@ -139,6 +165,7 @@ fn file_impl(args: &[String]) -> Result<(), String> {
                 cfg.threads = v.parse::<usize>().map_err(|_| format!("invalid --threads value {v:?}"))?;
             }
             "--no-para" => no_para = true,
+            "--streaming" => streaming = true,
             "--raw" => raw = true,
             "-h" | "--help" => {
                 print_help();
@@ -163,7 +190,24 @@ fn file_impl(args: &[String]) -> Result<(), String> {
     let dur = w.samples.len() as f64 / 16000.0;
     let t = Instant::now();
     let para = transcribe::para_file(&cfg);
-    let text = transcribe::transcribe_pcm(&loaded.models, &w.samples, &cfg.lang, cfg.beam, para.as_deref())?;
+    // with --streaming: how long the text took after the last chunk (None: the clip was too short to stream)
+    let mut after_end = None;
+    let text = if streaming {
+        let mut end = None;
+        let chunks = w.samples.chunks(800).map(<[f32]>::to_vec).chain(std::iter::once_with(|| {
+            end = Some(Instant::now());
+            Vec::new()
+        }));
+        match transcribe::transcribe_chunks(&loaded.models, chunks, &cfg.lang, cfg.beam, para.as_deref())? {
+            Some(text) => {
+                after_end = end.map(|e| e.elapsed().as_secs_f64());
+                text
+            }
+            None => transcribe::transcribe_pcm(&loaded.models, &w.samples, &cfg.lang, cfg.beam, para.as_deref())?,
+        }
+    } else {
+        transcribe::transcribe_pcm(&loaded.models, &w.samples, &cfg.lang, cfg.beam, para.as_deref())?
+    };
     let elapsed = t.elapsed().as_secs_f64();
     let shown = if raw { text } else { text.trim().to_string() };
     println!("{shown}");
@@ -177,11 +221,17 @@ fn file_impl(args: &[String]) -> Result<(), String> {
         elapsed,
         cfg.lang,
         cfg.beam,
-        if cfg.threads == 0 { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) } else { cfg.threads },
+        transcribe::thread_count(&cfg),
         if elapsed > 0.0 { dur / elapsed } else { 0.0 },
         shown.split_whitespace().count(),
         shown.chars().count(),
     );
+    if streaming {
+        match after_end {
+            Some(s) => eprintln!("streaming   {s:.3} s from the end of the audio to the text"),
+            None => eprintln!("streaming   not used (shorter than 15 s): transcribed in one go"),
+        }
+    }
     Ok(())
 }
 

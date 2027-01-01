@@ -1,5 +1,5 @@
-//! Messages funneled into the daemon main loop from the X11 hotkey thread, the
-//! Unix-socket IPC server, the capture reader, and the transcription worker.
+//! Messages funneled into the daemon main loop from the hotkey thread, the
+//! IPC server, the capture reader, and the transcription worker.
 
 pub enum Msg {
     HotkeyPressed,
